@@ -1,0 +1,44 @@
+########################################
+# SageMaker Endpoint Deployment
+########################################
+
+# 定义一个变量，接收刚刚训练好的模型 S3 路径
+variable "model_s3_uri" {
+  type        = string
+  description = "The S3 URI of the trained model.tar.gz"
+  default     = ""
+}
+
+# 1. 创建 SageMaker Model (将 S3 的模型文件与 XGBoost 镜像绑定)
+resource "aws_sagemaker_model" "xgb_model" {
+  name               = "weather-hw-xgb-model"
+  execution_role_arn = aws_iam_role.sagemaker_execution_role.arn
+
+  primary_container {
+    image          = "683313688378.dkr.ecr.us-east-1.amazonaws.com/sagemaker-xgboost:1.7-1"
+    model_data_url = var.model_s3_uri
+  }
+}
+
+# 2. 创建 Endpoint Configuration (配置机器类型和数量)
+resource "aws_sagemaker_endpoint_configuration" "xgb_config" {
+  name = "weather-hw-endpoint-config"
+
+  production_variants {
+    variant_name           = "AllTraffic"
+    model_name             = aws_sagemaker_model.xgb_model.name
+    initial_instance_count = 1
+    instance_type          = "ml.t2.medium"  # 满足 smallest instance 要求
+  }
+}
+
+# 3. 部署真正的 Endpoint (启动机器并提供 API 接口)
+resource "aws_sagemaker_endpoint" "xgb_endpoint" {
+  name                 = "weather-hw-endpoint"
+  endpoint_config_name = aws_sagemaker_endpoint_configuration.xgb_config.name
+}
+
+# 输出最终的 Endpoint 名称，方便后续调用测试
+output "sagemaker_endpoint_name" {
+  value = aws_sagemaker_endpoint.xgb_endpoint.name
+}
